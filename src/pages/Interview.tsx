@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react'
+import { InterviewVisual } from '../components/InterviewVisual'
+import { RichText } from '../components/RichText'
 import {
   INTERVIEW_QUESTIONS,
   INTERVIEW_TOPICS,
+  INTERVIEW_TRACKS,
   type InterviewTopicId,
+  type InterviewTrack,
 } from '../data/interview'
 import { markQuestionOpened, type ProgressState } from '../lib/progress'
 
@@ -11,13 +15,29 @@ type InterviewProps = {
 }
 
 export function Interview({ onProgress }: InterviewProps) {
+  const [track, setTrack] = useState<InterviewTrack | 'all'>('fresher')
   const [topic, setTopic] = useState<InterviewTopicId | 'all'>('all')
   const [openIds, setOpenIds] = useState<string[]>([])
 
+  const pool = useMemo(() => {
+    if (track === 'all') return INTERVIEW_QUESTIONS
+    return INTERVIEW_QUESTIONS.filter((item) => item.track === track)
+  }, [track])
+
+  const topics = useMemo(() => {
+    const ids = new Set(pool.map((item) => item.topic))
+    return INTERVIEW_TOPICS.filter((item) => ids.has(item.id))
+  }, [pool])
+
   const questions = useMemo(() => {
-    if (topic === 'all') return INTERVIEW_QUESTIONS
-    return INTERVIEW_QUESTIONS.filter((item) => item.topic === topic)
-  }, [topic])
+    if (topic === 'all') return pool
+    return pool.filter((item) => item.topic === topic)
+  }, [pool, topic])
+
+  function selectTrack(next: InterviewTrack | 'all') {
+    setTrack(next)
+    setTopic('all')
+  }
 
   function toggle(id: string) {
     setOpenIds((current) =>
@@ -28,61 +48,97 @@ export function Interview({ onProgress }: InterviewProps) {
 
   return (
     <div>
-      <p className="text-sm text-mute">Ngân hàng câu hỏi phỏng vấn</p>
-      <h1 className="mt-2 text-3xl font-medium tracking-tight">Interview Q&A</h1>
-      <p className="mt-3 text-[15px] leading-7">
-        Đáp án ẩn mặc định. Lọc theo chủ đề, rồi mở từng câu.
+      <p className="text-sm text-mute">Interview</p>
+      <h1 className="mt-2 text-3xl font-medium tracking-tight">Câu hỏi</h1>
+      <p className="mt-3 max-w-xl text-[15px] text-mute">
+        Fresher hỏi nền, case, lệnh. CCNA đi sâu OSPF, ACL, STP.
       </p>
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setTopic('all')}
-          className={`min-h-11 rounded-full px-4 ${topic === 'all' ? 'bg-ink text-paper' : 'bg-card'}`}
-        >
-          Tất cả
-        </button>
-        {INTERVIEW_TOPICS.map((item) => (
+      <div className="seg mt-8" role="tablist" aria-label="Nhóm câu hỏi">
+        {INTERVIEW_TRACKS.map((item) => (
           <button
             key={item.id}
             type="button"
-            onClick={() => setTopic(item.id)}
-            className={`min-h-11 rounded-full px-4 ${topic === item.id ? 'bg-ink text-paper' : 'bg-card'}`}
+            role="tab"
+            aria-selected={track === item.id}
+            onClick={() => selectTrack(item.id)}
+            className="seg-item"
           >
             {item.label}
           </button>
         ))}
       </div>
 
-      <ul className="mt-8 space-y-4">
+      {track === 'all' ? null : (
+        <div className="tab-row mt-4" role="tablist" aria-label="Chủ đề">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={topic === 'all'}
+            onClick={() => setTopic('all')}
+            className="tab-item"
+          >
+            Mọi chủ đề
+          </button>
+          {topics.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={topic === item.id}
+              onClick={() => setTopic(item.id)}
+              className="tab-item"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <p className="mt-8 text-sm text-mute">{questions.length} câu</p>
+
+      <ul className="mt-2">
         {questions.map((item) => {
           const open = openIds.includes(item.id)
+          const topicLabel = INTERVIEW_TOPICS.find((topicItem) => topicItem.id === item.topic)?.label
           return (
-            <li key={item.id} className="rounded-2xl bg-card p-5">
+            <li key={item.id} className="border-b border-line py-6">
               <p className="text-sm text-mute">
-                {INTERVIEW_TOPICS.find((topicItem) => topicItem.id === item.topic)?.label}
+                {item.track === 'fresher' ? 'Fresher' : 'CCNA'} · {topicLabel}
               </p>
-              <h2 className="mt-2 text-lg leading-7">{item.question}</h2>
+              <h2 className="mt-2 max-w-3xl text-lg leading-7">{item.question}</h2>
               <button
                 type="button"
+                aria-expanded={open}
                 onClick={() => toggle(item.id)}
-                className="mt-4 min-h-11 rounded-xl bg-paper px-4"
+                className="reveal-btn mt-4"
               >
                 {open ? 'Ẩn đáp án' : 'Hiện đáp án'}
               </button>
               {open ? (
-                <div className="mt-4 space-y-3 text-[15px] leading-7">
-                  <p>
-                    <span className="text-mute">Đáp án ngắn. </span>
-                    {item.shortAnswer}
-                  </p>
-                  <p>{item.explanation}</p>
+                <div className="mt-6 space-y-6">
+                  <div className="bg-lilac px-5 py-4">
+                    <p className="text-sm text-mute">Nói</p>
+                    <p className="mt-2 text-[15px] leading-7">
+                      <RichText text={item.shortAnswer} />
+                    </p>
+                  </div>
+                  <InterviewVisual id={item.visual} />
+                  <ul className="space-y-3 text-[15px] leading-6">
+                    {item.facts.map((fact) => (
+                      <li key={fact} className="fact-line">
+                        <RichText text={fact} />
+                      </li>
+                    ))}
+                  </ul>
                   {item.commands && item.commands.length > 0 ? (
                     <div>
-                      <p className="text-sm text-mute">Lệnh liên quan</p>
-                      <ul className="mt-2 space-y-1 font-mono text-sm">
+                      <p className="text-sm text-mute">Lệnh</p>
+                      <ul className="mt-2 max-w-xl space-y-1">
                         {item.commands.map((command) => (
-                          <li key={command}>{command}</li>
+                          <li key={command} className="cmd-line">
+                            {command}
+                          </li>
                         ))}
                       </ul>
                     </div>

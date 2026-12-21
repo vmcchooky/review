@@ -12,6 +12,12 @@ export type ParseError = {
   error: string
 }
 
+export type StepFact = {
+  label: string
+  value: string
+  note: string
+}
+
 export type SubnetOk = {
   ok: true
   cidr: string
@@ -35,7 +41,7 @@ export type SubnetOk = {
   interestingMaskOctet: number
   totalAddresses: number
   ipOffset: number
-  steps: string[]
+  steps: StepFact[]
 }
 
 export type SubnetResult = SubnetOk | ParseError
@@ -86,6 +92,15 @@ export function intToIpv4(value: number): string {
     (n >>> 8) & 255,
     n & 255,
   ].join('.')
+}
+
+export function ipv4Octets(value: number): [number, number, number, number] {
+  const n = value >>> 0
+  return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+}
+
+export function octetToBits(octet: number): string {
+  return octet.toString(2).padStart(8, '0')
 }
 
 export function maskFromPrefix(prefix: number): number {
@@ -154,37 +169,73 @@ function hostBits(prefix: number): number {
   return 32 - prefix
 }
 
-function buildSteps(result: Omit<SubnetOk, 'steps'>): string[] {
+function buildSteps(result: Omit<SubnetOk, 'steps'>): StepFact[] {
   const bits = hostBits(result.prefix)
-  const steps = [
-    `Prefix /${result.prefix} nghĩa là ${result.prefix} bit network và ${bits} bit host.`,
-    `Subnet mask: bật ${result.prefix} bit 1 từ trái sang, được ${result.mask}.`,
-    `Wildcard mask là phần đảo của subnet mask: ${result.wildcard}. Wildcard dùng trong ACL và một số lệnh OSPF.`,
-    `Octet interesting là octet thứ ${result.interestingOctet} (mask octet = ${result.interestingMaskOctet}). Block size = 256 − ${result.interestingMaskOctet} = ${result.blockSize}.`,
-    `Network address là địa chỉ đầu block: lấy IP ${result.ip} rồi đưa các bit host về 0 → ${result.network}.`,
-    `Broadcast address là địa chỉ cuối block: đưa các bit host về 1 → ${result.broadcast}.`,
+  const steps: StepFact[] = [
+    {
+      label: 'Prefix',
+      value: `/${result.prefix}`,
+      note: `${result.prefix} bit network · ${bits} bit host`,
+    },
+    {
+      label: 'Subnet mask',
+      value: result.mask,
+      note: `${result.prefix} bit 1 từ trái sang`,
+    },
+    {
+      label: 'Wildcard',
+      value: result.wildcard,
+      note: 'Đảo subnet mask · dùng trong ACL / OSPF',
+    },
+    {
+      label: 'Block size',
+      value: String(result.blockSize),
+      note: `Octet ${result.interestingOctet}: 256 − ${result.interestingMaskOctet}`,
+    },
+    {
+      label: 'Network',
+      value: result.network,
+      note: 'Bit host = 0 · đầu block',
+    },
+    {
+      label: 'Broadcast',
+      value: result.broadcast,
+      note: 'Bit host = 1 · cuối block',
+    },
   ]
 
   if (result.hostRangeKind === 'standard') {
     steps.push(
-      `First usable host = network + 1 = ${result.firstHost}. Last usable host = broadcast − 1 = ${result.lastHost}.`,
-      `Số địa chỉ usable = 2^(32−${result.prefix}) − 2 = 2^${bits} − 2 = ${result.usableHosts}. Trừ 2 vì network và broadcast không gán cho host.`,
+      {
+        label: 'Usable',
+        value: `${result.firstHost} → ${result.lastHost}`,
+        note: 'Network + 1 đến broadcast − 1',
+      },
+      {
+        label: 'Số host',
+        value: String(result.usableHosts),
+        note: `2^${bits} − 2 · trừ network và broadcast`,
+      },
     )
   } else if (result.hostRangeKind === 'rfc3021') {
-    steps.push(
-      `Prefix /31 có đúng 2 địa chỉ (${result.network} và ${result.broadcast}). Không áp dụng công thức 2^n − 2.`,
-      'Không có dải host chuẩn: /31 không dành network/broadcast theo nghĩa subnet LAN. RFC 3021 dùng cả hai địa chỉ cho liên kết point-to-point.',
-    )
+    steps.push({
+      label: 'Host range',
+      value: 'Không có dải chuẩn',
+      note: '/31 = 2 địa chỉ · RFC 3021 · không trừ 2',
+    })
   } else {
-    steps.push(
-      `Prefix /32 chỉ chứa một địa chỉ ${result.ip}. Block size = 1.`,
-      'Không có dải host chuẩn: /32 là host route, không có first/last usable host và không trừ 2.',
-    )
+    steps.push({
+      label: 'Host range',
+      value: 'Không có dải chuẩn',
+      note: '/32 = 1 host route · không trừ 2',
+    })
   }
 
-  steps.push(
-    `IP ${result.ip} nằm trong block, lệch ${result.ipOffset} địa chỉ so với network ${result.network}.`,
-  )
+  steps.push({
+    label: 'IP nhập',
+    value: result.ip,
+    note: `Lệch ${result.ipOffset} so với network`,
+  })
 
   return steps
 }
