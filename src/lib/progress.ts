@@ -2,12 +2,15 @@ const STORAGE_KEY = 'ccna-review-progress'
 
 export type ProgressState = {
   openedQuestionIds: string[]
+  /** Câu phỏng vấn đánh dấu "chưa thuộc" để ôn lại ở Dashboard */
+  notMasteredQuestionIds: string[]
   practiceCorrect: number
   practiceAttempts: number
 }
 
 const EMPTY: ProgressState = {
   openedQuestionIds: [],
+  notMasteredQuestionIds: [],
   practiceCorrect: 0,
   practiceAttempts: 0,
 }
@@ -25,6 +28,9 @@ export function loadProgress(): ProgressState {
     return {
       openedQuestionIds: Array.isArray(parsed.openedQuestionIds)
         ? parsed.openedQuestionIds.filter((id) => typeof id === 'string')
+        : [],
+      notMasteredQuestionIds: Array.isArray(parsed.notMasteredQuestionIds)
+        ? parsed.notMasteredQuestionIds.filter((id) => typeof id === 'string')
         : [],
       practiceCorrect: Number.isFinite(parsed.practiceCorrect)
         ? Number(parsed.practiceCorrect)
@@ -49,6 +55,19 @@ export function markQuestionOpened(id: string): ProgressState {
   const next = {
     ...current,
     openedQuestionIds: [...current.openedQuestionIds, id],
+  }
+  saveProgress(next)
+  return next
+}
+
+export function toggleNotMastered(id: string): ProgressState {
+  const current = loadProgress()
+  const exists = current.notMasteredQuestionIds.includes(id)
+  const next: ProgressState = {
+    ...current,
+    notMasteredQuestionIds: exists
+      ? current.notMasteredQuestionIds.filter((item) => item !== id)
+      : [...current.notMasteredQuestionIds, id],
   }
   saveProgress(next)
   return next

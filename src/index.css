@@ -15,6 +15,20 @@
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
 
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-page: #16130f;
+  --color-ink: #ece5d8;
+  --color-paper: #201c17;
+  --color-card: #292420;
+  --color-lilac: #33305b;
+  --color-usable: #33679e;
+  --color-network: #a05f45;
+  --color-broadcast: #655d54;
+  --color-mute: #b8ae9e;
+  --color-line: #3f3a33;
+}
+
 html,
 body,
 #root {

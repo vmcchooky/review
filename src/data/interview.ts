@@ -770,4 +770,34 @@ export const INTERVIEW_QUESTIONS: InterviewQuestion[] = [
     ],
     visual: 'rest-crud',
   },
+  {
+    id: 'eigrp-1',
+    track: 'ccna',
+    topic: 'routing',
+    question: 'EIGRP chọn đường dự phòng bằng DUAL thế nào? Feasible successor là gì?',
+    shortAnswer:
+      '**Successor** là đường tốt nhất hiện tại. **Feasible successor** là đường dự phòng đạt điều kiện: reported distance của nó nhỏ hơn feasible distance của ta.',
+    facts: [
+      'Reported distance: metric mà hàng xóm báo tới đích. Feasible distance: metric tốt nhất ta đang dùng tới đích đó.',
+      'Đạt điều kiện feasibility thì mất successor cũng chuyển ngay sang feasible successor, không cần query — đây là khác biệt cốt lõi với OSPF phải tính lại.',
+      'Không có đường khả thi thì router vào trạng thái **active**, gửi **query** hỏi hàng xóm và chờ **reply**.',
+    ],
+    visual: 'ad-table',
+    commands: ['show ip eigrp topology', 'show ip eigrp neighbors', 'show ip route eigrp'],
+  },
+  {
+    id: 'eigrp-2',
+    track: 'ccna',
+    topic: 'routing',
+    question: 'Stuck-in-active (SIA) trong EIGRP là gì? Nguyên nhân và cách thu hẹp?',
+    shortAnswer:
+      'Router ở trạng thái **active** gửi query nhưng không nhận đủ **reply** trước khi hết active timer, route bị xóa và adjacency có thể reset.',
+    facts: [
+      'Nguyên nhân hay gặp: một router ở xa mất đường mà không trả lời query, hoặc link mang query/reply bị chặn.',
+      'Xem prefix đang active bằng **show ip eigrp topology**, rồi kiểm tra các neighbor chưa reply.',
+      'Thu hẹp bằng **stub routing** cho site lá chỉ có một đường lên: site lá không cần thay hàng xóm trả lời giúp toàn mạng, query dừng ở hub.',
+    ],
+    visual: 'ad-table',
+    commands: ['show ip eigrp topology', 'show ip eigrp neighbors'],
+  },
 ]
