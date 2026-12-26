@@ -56,8 +56,8 @@ interface: GigabitEthernet0/0
     Crypto map tag: CMAP, local addr 198.51.100.23
 
     protected vrf: (none)
-    local  ident (addr/mask/prot/port): (198.51.100.0/255.255.255.0/0/0)
-    remote ident (addr/mask/prot/port): (203.0.113.1/255.255.255.255/0/0)
+    local  ident (addr/mask/prot/port): (192.168.5.0/255.255.255.0/0/0)
+    remote ident (addr/mask/prot/port): (10.1.20.0/255.255.255.0/0/0)
     current_peer: 203.0.113.1
 
     #pkts encaps: 0
@@ -65,14 +65,15 @@ interface: GigabitEthernet0/0
     diagnosis: [
       '`MM_NO_STATE` nghĩa là Phase 1 (IKE) chưa bao giờ thương lượng thành công trên SA này — còn ở Main Mode dở dang.',
       '`#pkts encaps/decaps: 0` xác nhận không có gói nào từng qua tunnel trong phiên này; lỗi nằm ở bắt tay IKE, chưa tới bước mã hóa dữ liệu.',
+      'Đọc `local ident`/`remote ident` đúng cách: đó là mạng được bảo vệ hai phía theo crypto ACL (LAN chi nhánh 192.168.5.0/24 ↔ subnet ERP 10.1.20.0/24), không phải IP public của peer — IP peer nằm ở `current_peer`.',
       'WAN của chi nhánh sống (có Internet, peer reachable) nên loại trừ đứt cáp/ISP. Hẹp tiếp vào Phase 1: pre-shared key, proposal (encryption/hash/DH group), giờ, hoặc ACL chặn UDP/500.',
     ],
     rootCause:
-      'Đêm trước, đội change ở tổng công ty đổi policy IKE từ `aes256/sha256/group14` sang giữ nguyên phía tổng công ty nhưng chi nhánh vẫn cấu hình `aes128/sha1/group2` (lệch proposal), đồng thời pre-shared key phía chi nhánh chưa được cập nhật. Hai bên không tìm được proposal chung nên Phase 1 kẹt ở `MM_NO_STATE`.',
+      'Đêm trước, đội change ở tổng công ty nâng policy IKEv1 phía tổng công ty lên `aes256/sha256/group14`, nhưng chi nhánh vẫn cấu hình `aes128/sha1/group2` (lệch proposal), đồng thời pre-shared key phía chi nhánh chưa được cập nhật. Hai bên không tìm được proposal chung nên Phase 1 kẹt ở `MM_NO_STATE`. Toàn bộ case này dùng IKEv1 (lệnh `isakmp`, trạng thái `MM_NO_STATE`/`QM_IDLE`); nếu thiết bị chạy IKEv2 thì lệnh tương ứng là `show crypto ikev2 sa` và proposal xem bằng `show crypto ikev2 proposal`, đừng trộn hai bộ lệnh trong một câu trả lời.',
     fix: [
-      'Đối chiếu cấu hình hai đầu bằng lệnh chỉ đọc trước: `show run | section crypto ikev2` / `show crypto ikev2 proposal`.',
+      'Đối chiếu cấu hình hai đầu bằng lệnh chỉ đọc trước (IKEv1): `show crypto isakmp policy` và `show run | section crypto isakmp`. Nếu hai đầu chạy IKEv2 thì dùng `show crypto ikev2 proposal` / `show crypto ikev2 sa` thay thế.',
       'Sửa proposal và key cho khớp đúng change record đã duyệt — không tự ý đổi sang proposal yếu hơn để "cho qua".',
-      'Xóa SA chết để ép thương lượng lại: `clear crypto isakmp sa` (và nếu cần `clear crypto sa peer 203.0.113.1`).',
+      'Xóa SA chết để ép thương lượng lại: `clear crypto isakmp` (hoặc `clear crypto isakmp <connection-id>` lấy từ cột conn-id) cho Phase 1, và `clear crypto sa peer 203.0.113.1` cho SA IPsec Phase 2 nếu cần. Lưu ý cú pháp IOS không có `clear crypto isakmp sa`.',
       'Xác minh lại: `show crypto isakmp sa` chuyển sang trạng thái thương lượng xong (QM_IDLE trên IOS cũ/IKEv1), `show crypto ipsec sa` thấy số gói encaps tăng khi ping thử từ LAN chi nhánh tới ERP.',
       'Ping thử từ host LAN chi nhánh tới một máy ERP; ghi lại thời gian tunnel lên vào ticket.',
     ],
@@ -80,8 +81,9 @@ interface: GigabitEthernet0/0
       'show ip interface brief',
       'show crypto isakmp sa',
       'show crypto ipsec sa',
-      'show crypto ikev2 sa',
-      'clear crypto isakmp sa',
+      'show crypto isakmp policy',
+      'clear crypto isakmp',
+      'clear crypto sa peer 203.0.113.1',
       'ping 10.1.20.10 source 192.168.5.1',
     ],
     escalateWhen: [
@@ -139,15 +141,14 @@ interface: GigabitEthernet0/0
 %SW_MATM-4-MACFLAP_NOTIF: Host 001e.c9a1.4f20 in vlan 10 is flapping between port Gi1/0/24 and port Gi1/0/1
 %SPANTREE-2-BLOCK_PNP_LOOP: Blocked port Gi1/0/24 on vlan 10 due to loop detected.
 
-SW-ACC2# show mac address-table address 001e.c9a1.4f20
-          Mac Address Table
-------------------------------------------
-Vlan    Mac Address       Type        Ports
-----    --------------    --------    -----
+! Bảng MAC tại một thời điểm chỉ giữ MỘT entry cho MAC/VLAN.
+! Bằng chứng flapping là entry này nhảy cổng giữa các lần đọc + log MACFLAP lặp lại ở trên.
+SW-ACC2# show mac address-table address 001e.c9a1.4f20   (đọc lúc 14:06:10)
    10    001e.c9a1.4f20    DYNAMIC     Gi1/0/24
+SW-ACC2# show mac address-table address 001e.c9a1.4f20   (đọc lại lúc 14:06:25)
    10    001e.c9a1.4f20    DYNAMIC     Gi1/0/1`,
     diagnosis: [
-      'Cùng một MAC xuất hiện ở hai cổng luân phiên trong log = MAC flapping, dấu hiệu kinh điển của vòng lặp lớp 2.',
+      'Cùng một MAC bị học luân phiên ở hai cổng (entry trong bảng MAC nhảy cổng giữa các lần đọc, log MACFLAP lặp lại) = MAC flapping, dấu hiệu kinh điển của vòng lặp lớp 2. Bảng MAC tại một thời điểm chỉ có một entry cho MAC đó — đừng mô tả thành hai dòng cùng lúc.',
       'Cổng `Gi1/0/24` bị STP chặn do phát hiện loop (`BLOCK_PNP_LOOP`) — bằng chứng vòng lặp thật, không phải nghẽn băng thông thông thường.',
       'MAC của gateway lại "nhảy" giữa cổng, khiến các host gửi frame sai hướng liên tục → ping lúc được lúc mất, cảm giác mạng chậm/rớt.',
     ],
@@ -229,15 +230,16 @@ R1# show ip ospf interface GigabitEthernet0/0
   Priority 0, Designated Router (ID) 0.0.0.0, Backup Designated Router (ID) 0.0.0.0
 
 ! Đối chiếu 3 trạng thái kẹt:
-! INIT     : chỉ nhận Hello của đối phương, đối phương chưa thấy Hello của mình trong Hello của họ
-!            -> nghi ACL chặn Hello chiều về, sai subnet/mask, lệch area/auth ở một chiều
+! INIT     : router ĐÃ nhận Hello của neighbor, nhưng chưa thấy Router ID của MÌNH
+!            trong danh sách neighbor của Hello nhận được (đối phương chưa nghe thấy mình)
+!            -> nghi ACL chặn Hello chiều mình gửi đi, sai subnet/mask, lệch area/auth ở một chiều
 ! ExStart  : đã qua 2-Way nhưng kẹt thương lượng master/slave gửi DBD
 !            -> nghi MTU hai đầu khác nhau (DBD bị drop), kiểm MTU interface
 ! 2-WAY    : hai DROTHER dừng ở đây là BÌNH THƯỜNG trên broadcast;
 !            bất thường khi cả hai đều Pri 0 (không ai làm DR) hoặc đặt sai network-type`,
     diagnosis: [
       'Output thật của case: cả R1 và R2 đều `Priority 0` trên mạng BROADCAST → không bầu được DR/BDR (`Designated (ID) 0.0.0.0`) → hai DROTHER không bao giờ trao đổi DBD/LSA để lên Full.',
-      'Phân biệt với Init: nếu kẹt Init, nhìn hướng Hello bị chặn (ACL/mask/area lệch một chiều), không phải priority.',
+      'Phân biệt với Init: Init nghĩa là mình đã nhận Hello của neighbor nhưng chưa thấy Router ID của mình trong danh sách neighbor của Hello đó — tức đối phương chưa nghe thấy Hello của mình. Khi kẹt Init, nhìn hướng Hello mình gửi đi bị chặn (ACL chặn multicast 224.0.0.5 chiều ra, mask/area/auth lệch một chiều), không phải priority.',
       'Phân biệt với ExStart: nếu kẹt ở ExStart, so MTU hai đầu và kiểm tra packet DBD bị drop do MTU lệch — với `ip ospf mtu-ignore` chỉ dùng sau khi đã hiểu nguyên nhân, không bật đại để "qua mặt" lỗi.',
     ],
     rootCause:
@@ -300,34 +302,38 @@ R1# show ip ospf interface GigabitEthernet0/0
     first5: [
       'Khoanh phạm vi: nhiều user cùng tầng/cùng router biên, lỗi xuất hiện rải rác theo thời gian → nghi tài nguyên dùng chung cạn (bảng NAT), không phải một host.',
       'Giải thích triệu chứng "tab cũ vẫn chạy, tab mới timeout": phiên cũ đã có entry NAT sẵn; mở kết nối mới cần cấp cổng mới trong PAT.',
-      'Đọc `show ip nat statistics`: tổng số translation hiện tại, peak, số hết hạn; so với trần lý thuyết của một IP public (~64K cổng).',
+      'Đọc `show ip nat statistics`: tổng số translation hiện tại, peak, misses, số hết hạn. Lưu ý PAT tái dùng cùng một cổng nguồn cho các đích khác nhau nên tổng translation qua một IP có thể vượt 64K — giới hạn thật phụ thuộc thiết bị, bộ nhớ, timeout và cặp đích; con số cần so là mức translation thực tế của thiết bị này so với peak/misses, không phải trần cứng 65535.',
       'Đọc `show ip nat translations | count` đếm nhanh số dòng; `show ip nat translations verbose` để xem tuổi phiên (age) tìm các phiên treo lâu bất thường.',
       'Kiểm tra CPU/memory router biên (`show processes cpu`) trước khi kết luận chỉ hết cổng.',
     ],
-    outputTitle: 'Router biên tầng 3 — `show ip nat statistics`',
+    outputTitle: 'Router biên tầng 3 — `show ip nat statistics` (output rút gọn minh họa theo định dạng IOS)',
     output: `R-EDGE3# show ip nat statistics
-Total active translations: 63984 (0 static, 63984 dynamic, 63984 extended)
+Total active translations: 63984 (0 static, 63984 dynamic; 63984 extended)
+Peak translations: 64511, occurred 00:12:44 ago
 Outside interfaces:
   GigabitEthernet0/1
 Inside interfaces:
   GigabitEthernet0/0
-Hits: 182440311  Misses: 902117  Expired translations: 4102233
+Hits: 182440311  Misses: 902117
+Expired translations: 4102233
 Dynamic mappings:
 -- Inside Source
-id   ip            refcount   allocated(peak)
-1    203.0.113.10  63984      64511
+[Id] 1, access-list 10, pool PATPOOL1, refcount 63984
+ pool PATPOOL1: netmask 255.255.255.248
+        start 203.0.113.10  end 203.0.113.10
+        type generic, total addresses 1, allocated 1 (100%), misses 902117
 
 R-EDGE3# show ip nat translations | count
 63984`,
     diagnosis: [
-      'Một IP inside global duy nhất `203.0.113.10` gánh ~64K translation — sát trần 65535 cổng của một IP khi tính cả TCP/UDP/ICMP dùng chung không gian cổng thực tế, peak đã chạm 64511.',
+      'Một IP inside global duy nhất `203.0.113.10` gánh ~64K translation đồng thời, peak 64511 và `misses` rất cao. PAT về nguyên lý tái dùng được cùng cổng nguồn cho các đích khác nhau nên tổng translation qua một IP có thể vượt 64K; nhưng trên thiết bị này, với tập đích/timeout hiện tại, mức ~64K đã là vùng cạn thực tế — bằng chứng là misses tăng và kết nối mới bị từ chối, không phải một trần cứng 65535.',
       'Số `Misses` cao và user mới không mở được kết nối mới đúng với "PAT không còn cổng để cấp" — trong khi phiên cũ/ICMP ping vẫn có entry nên vẫn chạy, khớp triệu chứng ticket.',
       'Chưa vội kết luận CPU: phải đối chiếu `show processes cpu` — nếu CPU thấp thì gốc rễ là hết cổng, không phải router quá tải xử lý.',
     ],
     rootCause:
       'Toàn bộ tầng 3 (hơn 300 host, nhiều ứng dụng chat/luồng dài giữ phiên TCP) đều NAT qua đúng một IP public duy nhất. IDLE timeout mặc định giữ phiên lâu trong khi số phiên dài hạn tích lũy, đến cao điểm sáng thì bảng cổng cạn.',
     fix: [
-      'Biện pháp tức thời có duyệt: bổ sung IP public thứ hai vào pool NAT phía biên (`ip nat pool PATPOOL1 203.0.113.10 203.0.113.11 netmask 255.255.255.255`) và trỏ rule hiện tại sang pool — cần cấp IP từ kho IP theo quy trình, không tự ý dùng IP chưa được cấp.',
+      'Biện pháp tức thời có duyệt: bổ sung IP public thứ hai vào pool NAT phía biên (`ip nat pool PATPOOL1 203.0.113.10 203.0.113.11 netmask 255.255.255.248` — netmask là của subnet chứa pool, ở đây /29; không dùng /32 cho dải hai địa chỉ) và trỏ rule hiện tại sang pool — cần cấp IP từ kho IP theo quy trình, không tự ý dùng IP chưa được cấp.',
       'Rút ngắn thận trọng timeout phiên treo bất thường sau khi xem tuổi phiên thực tế, tránh cắt phiên nghiệp vụ đang chạy (ví dụ `ip nat translations tcp-timeout` giảm dần có theo dõi).',
       'Không `clear ip nat translation *` giữa giờ cao điểm trừ khi được duyệt — sẽ cắt toàn bộ phiên đang chạy của tầng.',
       'Xác minh: số translation phân bổ đều trên 2 IP, `show ip nat statistics` peak giảm áp lực mỗi IP, mở thử kết nối mới từ nhiều host liên tục thông.',
@@ -337,7 +343,7 @@ R-EDGE3# show ip nat translations | count
       'show ip nat statistics',
       'show ip nat translations',
       'show ip nat translations verbose',
-      'ip nat pool PATPOOL1 203.0.113.10 203.0.113.11 netmask 255.255.255.255',
+      'ip nat pool PATPOOL1 203.0.113.10 203.0.113.11 netmask 255.255.255.248',
       'show processes cpu',
     ],
     escalateWhen: [
@@ -363,7 +369,7 @@ R-EDGE3# show ip nat translations | count
       {
         question: 'Một IP public cấp được bao nhiêu cổng PAT chính xác?',
         answer:
-          'Về nguyên lý mỗi giao thức có không gian cổng 16-bit (~65535), nhưng thực tế bị giới hạn thêm bởi bộ nhớ thiết bị, timeout và việc TCP/UDP dùng chung pool cấu hình. Vì vậy vận hành theo ngưỡng phần trăm của translation thực tế ghi nhận được (ví dụ cảnh báo ở 80%), không lấy 65535 làm mốc an toàn.',
+          'Không có một con số cứng cho mọi trường hợp. Cổng nguồn là 16-bit, nhưng PAT tái dùng cùng một cổng nguồn cho các đích khác nhau (khác IP/cổng đích) nên tổng translation qua một IP public có thể vượt 64K. Giới hạn thật phụ thuộc thiết bị, bộ nhớ bảng NAT, timeout và phân bố đích. Vì vậy vận hành theo translation thực tế và misses ghi nhận được (ví dụ cảnh báo ở 80% mức peak đã từng gây lỗi), không lấy 65535 làm mốc an toàn.',
       },
     ],
   },
@@ -383,12 +389,12 @@ R-EDGE3# show ip nat translations | count
     },
     first5: [
       'Tách lớp: cắm dây tạm tại phòng họp (hoặc đứng cạnh AP dùng máy test) — nếu có dây ổn định thì loại trừ WAN/ISP/application, tập trung tầng RF/access.',
-      'Đọc trạng thái client tại chỗ: SSID, kênh, RSSI/SNR, tốc độ đàm phán (`netsh wlan show interfaces` trên Windows). RSSI rất yếu + SNR thấp = vấn đề sóng, không phải xác thực.',
+      'Đọc trạng thái client tại chỗ: SSID, kênh, Signal %, tốc độ đàm phán (`netsh wlan show interfaces` trên Windows — lưu ý netsh không có trường RSSI chuẩn trên nhiều bản Windows, RSSI/SNR lấy từ ứng dụng đo sóng hoặc từ WLC). Sóng rất yếu + SNR thấp = vấn đề sóng, không phải xác thực.',
       'Trên hệ thống quản lý AP/WLC: phòng họp đang bám AP nào, kênh và công suất AP đó, số client, lịch sử roam của client bị ảnh hưởng.',
       'Kiểm tra AP vật lý: đèn nguồn, vị trí lắp đặt so với sơ đồ, có bị che bởi tường/trang trí mới thêm vào phòng không.',
       'Hỏi thêm yếu tố con người: khoảng 20 người họp là "bình thường" của phòng, có thiết bị phát sóng khác (điểm phát cá nhân, lò vi sóng khu pantry sát vách) mới xuất hiện buổi họp này không.',
     ],
-    outputTitle: 'Máy test tại phòng họp — `netsh wlan show interfaces` và bảng AP',
+    outputTitle: 'Máy test tại phòng họp — `netsh wlan show interfaces` (Windows), RSSI đo bằng app/WLC, và bảng AP',
     output: `C:\\> netsh wlan show interfaces
 
     Name                   : Wi-Fi
@@ -398,8 +404,9 @@ R-EDGE3# show ip nat translations | count
     Receive rate (Mbps)    : 6.5
     Transmit rate (Mbps)   : 6.5
     Signal                 : 28%
-    RSSI                   : -82 dBm
     Profile                : CORP-CONF
+
+! RSSI đo bằng ứng dụng đo sóng/WLC tại cùng vị trí: -82 dBm (netsh không in trường RSSI chuẩn)
 
 ! AP lân cận đo được từ phòng họp:
 AP-F5-CORRIDOR   ch 6   RSSI -74 dBm   clients 41
@@ -422,8 +429,8 @@ AP-F6-CONF       ch 1   RSSI -79 dBm   clients 28`,
     commands: [
       'netsh wlan show interfaces',
       'netsh wlan show networks mode=bssid',
-      'show ap summary',
-      'show client detail 0050.7966.1234',
+      'show ap summary (Cisco WLC AireOS)',
+      'show client detail 0050.7966.1234 (Cisco WLC AireOS)',
     ],
     escalateWhen: [
       'Nhiều AP cùng suy yếu hoặc WLC báo lỗi hàng loạt → escalate cấp 2/vận hành WLAN, có thể là lỗi controller/uplink AP.',

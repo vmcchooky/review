@@ -33,8 +33,8 @@ export const NOC_SECTIONS: NocSection[] = [
     priority: 'phai-hoc',
     lead: 'SNMP có hai chiều ngược nhau: manager chủ động hỏi (polling) và thiết bị chủ động báo (trap). Nhầm hai chiều này là lỗi hay gặp nhất khi phỏng vấn NOC.',
     bullets: [
-      '**Polling:** Zabbix/manager gửi GET tới agent trên thiết bị theo chu kỳ (ví dụ mỗi phút lấy ifOperStatus, CPU, bộ nhớ qua MIB/OID). Ưu điểm: biết trạng thái kể cả khi thiết bị im lặng. Nhược: độ trễ phụ thuộc chu kỳ poll.',
-      '**Trap:** agent chủ động gửi thông báo ngay khi có sự kiện (link down, cổng err-disable, quạt hỏng) tới manager, thường UDP/161 (SNMPv2c/v3 dùng community/user). Ưu điểm: gần như tức thời. Nhược: UDP không đảm bảo tới đích — trap mất là manager không biết.',
+      '**Polling:** Zabbix/manager gửi GET tới agent trên thiết bị (agent nghe trên UDP/161) theo chu kỳ (ví dụ mỗi phút lấy ifOperStatus, CPU, bộ nhớ qua MIB/OID). Ưu điểm: biết trạng thái kể cả khi thiết bị im lặng. Nhược: độ trễ phụ thuộc chu kỳ poll.',
+      '**Trap:** agent chủ động gửi thông báo ngay khi có sự kiện (link down, cổng err-disable, quạt hỏng) tới manager, manager nghe trap trên UDP/162 (SNMPv2c/v3 dùng community/user) — nhớ cặp port: GET tới agent UDP/161, trap về manager UDP/162. Ưu điểm: gần như tức thời. Nhược: UDP không đảm bảo tới đích — trap mất là manager không biết.',
       '**Syslog khác trap ở chỗ nào:** syslog là log có cấu trúc thời gian và mức severity gửi tới log server (UDP/514), dùng để truy vết nguyên nhân; trap là tín hiệu cảnh báo ngắn để kích alert. NOC dùng trap để biết "có chuyện", dùng syslog để biết "chuyện gì và vì sao".',
       'SNMPv2c dùng community string (điểm yếu: truyền rõ dạng đọc được), SNMPv3 có authPriv — nhắc đúng khi được hỏi vì sao mạng thật ưu tiên v3.',
     ],
@@ -71,9 +71,9 @@ export const NOC_SECTIONS: NocSection[] = [
       '**Một flow** được nhận diện bằng bộ năm: IP nguồn, IP đích, cổng nguồn, cổng đích, giao thức (TCP/UDP/ICMP...). Collector (ví dụ Zabbix/NetFlow analyzer) gom flow thành bảng để tra cứu.',
       '**Dùng khi:** nghi nghẽn do một ứng dụng/host cụ thể, xác định top talker, kiểm tra traffic lạ ra Internet, đối chiếu sau thay đổi routing. Trước khi kết luận "mạng chậm", NetFlow cho biết luồng nào thực sự chiếm băng thông.',
       '**Phân biệt với SNMP:** SNMP cho biết interface chạy bao nhiêu bit/giây (tổng), NetFlow cho biết tổng đó gồm những hội thoại nào (chi tiết). Cần cả hai: SNMP để biết nghẽn ở đâu, NetFlow để biết nghẽn do ai.',
-      'Trên Cisco IOS: bật `ip flow ingress` (hoặc `ip flow-export destination 10.1.1.20 2055`) tại interface cần đo — khi phỏng vấn chỉ cần nói được ý tưởng bật tại interface và gửi về collector.',
+      'Ví dụ cấu hình Cisco IOS cũ (legacy): bật `ip flow ingress` tại interface cần đo và `ip flow-export destination 10.1.1.20 2055` để gửi về collector. IOS/IOS-XE mới dùng Flexible NetFlow (`flow record` / `flow exporter` / `flow monitor` gắn vào interface) — khi phỏng vấn nói rõ mình đang lấy ví dụ IOS cũ và biết tên cơ chế mới là đủ ở mức fresher.',
     ],
-    commands: ['show ip flow export', 'show interfaces', 'show ip route'],
+    commands: ['show ip flow export (IOS cũ)', 'show flow monitor (Flexible NetFlow)', 'show interfaces', 'show ip route'],
   },
   {
     id: 'ticket-sla',
@@ -133,14 +133,14 @@ export const NOC_SECTIONS: NocSection[] = [
     priority: 'phai-hoc',
     lead: 'GRE tạo đường hầm lớp 3 không mã hóa; IPsec mã hóa và xác thực dữ liệu. Thực tế hay gặp GRE-over-IPsec: GRE lo việc vận chuyển đa giao thức/multicast, IPsec bọc ngoài lo bảo mật.',
     bullets: [
-      '**GRE (Generic Routing Encapsulation):** đóng gói gói IP (kể cả multicast, giao thức định tuyến) vào một gói IP khác tới đầu tunnel. Không mã hóa — ai bắt được gói thấy nguyên nội dung. Overhead 24 byte thêm vào mỗi gói.',
+      '**GRE (Generic Routing Encapsulation):** đóng gói gói IP (kể cả multicast, giao thức định tuyến) vào một gói IP khác tới đầu tunnel. Không mã hóa — ai bắt được gói thấy nguyên nội dung. Overhead 24 byte mỗi gói, gồm outer IP header 20 byte + GRE header cơ bản 4 byte.',
       '**IPsec:** IKE thương lượng Phase 1/2, ESP mã hóa + xác thực dữ liệu thật. Overhead ESP cuộn quanh 50–70 byte tùy thuật toán — là nguyên nhân trực tiếp gây vấn đề MTU khi quên tính.',
       '**Vì sao dùng GRE-over-IPsec:** OSPF/EIGRP/BGP chạy multicast qua GRE, bên ngoài được IPsec bảo vệ. Trả lời được câu "dùng IPsec thuần có chạy OSPF multicast không" (mặc định không) mới phân biệt được ứng viên biết thiết kế với thuộc định nghĩa.',
       '**MTU/MSS:** mặc định interface 1500; tunnel cộng overhead sẽ vượt MTU đường truyền thật → gói lớn bị drop thầm (đặc biệt với DF bit và traffic ứng dụng), trong khi ping nhỏ vẫn thông. Đó là mini-case dưới đây.',
     ],
     rows: [
       { head: 'Tiêu chí', cells: ['GRE', 'IPsec (ESP)'] },
-      { head: 'Đóng gói', cells: ['IP-in-IP, 24 byte overhead', 'ESP bọc gói thật, ~50–70 byte'] },
+      { head: 'Đóng gói', cells: ['IP-in-IP, 24 byte overhead (outer IP 20 + GRE header 4)', 'ESP bọc gói thật, ~50–70 byte'] },
       { head: 'Mã hóa/xác thực', cells: ['Không có', 'Có — mã hóa + toàn vẹn'] },
       { head: 'Multicast/routing', cells: ['Chạy được (OSPF/BGP qua tunnel)', 'Mặc định không cho multicast'] },
       { head: 'Hạn chế chính', cells: ['Lộ nội dung nếu đi đường công cộng', 'Overhead lớn → nhạy cảm MTU/MSS'] },
@@ -162,7 +162,7 @@ export const NOC_SECTIONS: NocSection[] = [
       '**Bước 2 — Authenticator chuyển tiếp:** AP/switch đóng vai trò authenticator, chuyển gói EAP (chứa thông tin xác thực của supplicant) tới RADIUS server ở UDP/1812.',
       '**Bước 3 — Auth server đối chiếu:** RADIUS kiểm tra tài khoản/chứng chỉ với nguồn danh tính (thường là AD), trả ACCEPT hoặc REJECT kèm thuộc tính (VLAN giao cho user, thời lượng phiên).Accounting ghi lại nhật ký phiên ở UDP/1813.',
       '**Bước 4 — Mở cổng theo kết quả:** nhận ACCEPT, authenticator mở cổng cho đúng VLAN được cấp và cho traffic nghiệp vụ. REJECT thì cổng giữ trạng thái chặn — user thấy "kết nối được SSID nhưng xoáy tròn ở obtained IP/authenticating".',
-      '**EAP** là khuôn (@framework) vận chuyển thông tin xác thực; các biến thể hay gặp là PEAP (dùng TLS bọc ngoài) và EAP-TLS (dùng chứng chỉ hai chiều) — nói được hai tên này là đủ cho vòng fresher.',
+      '**EAP** là khuôn (framework) vận chuyển thông tin xác thực; các biến thể hay gặp là PEAP (dùng TLS bọc ngoài) và EAP-TLS (dùng chứng chỉ hai chiều) — nói được hai tên này là đủ cho vòng fresher.',
     ],
     rows: [
       { head: 'Tiêu chí', cells: ['WPA2-Enterprise (802.1X)', 'WPA2-PSK'] },
