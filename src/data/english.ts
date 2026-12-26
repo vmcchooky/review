@@ -15,7 +15,7 @@ export const ENGLISH_SCRIPTS: EnglishScript[] = [
     lines: [
       'Hello, my name is Vo Manh Cuong. I graduated in Computer Networks and Data Communication with a GPA of 8.43 out of 10.',
       'At university, I focused on IP networking: subnetting, VLANs, routing with OSPF, and troubleshooting basic network problems.',
-      'I also finished the NetAcad CCNA modules and earned the CCNA badges there. I have not taken the CCNA 200-301 exam yet, and I plan to take it in early January 2027.',
+      'I also finished the NetAcad CCNA courses and received the NetAcad course-completion badges. I have not taken the CCNA 200-301 exam yet, and I plan to take it in early January 2027.',
       'Outside class, I built a personal project called MoonStorm for backing up and checking configuration changes on network devices.',
       'My English level is PET B1, 152 points. I am still improving it every day for technical work.',
       'I am now looking for a fresher network role where I can learn production operations and grow with a senior team. Thank you.',
@@ -23,7 +23,7 @@ export const ENGLISH_SCRIPTS: EnglishScript[] = [
     vocab: [
       { word: 'graduate in ...', meaning: 'tốt nghiệp chuyên ngành ...' },
       { word: 'focus on', meaning: 'tập trung vào' },
-      { word: 'earn a badge', meaning: 'đạt một chứng chỉ/huy hiệu' },
+      { word: 'course-completion badge', meaning: 'huy hiệu hoàn thành khóa học (chưa phải chứng chỉ thi)' },
       { word: 'production operations', meaning: 'vận hành mạng thật' },
     ],
   },
@@ -53,10 +53,12 @@ export const ENGLISH_SCRIPTS: EnglishScript[] = [
     when: 'Giới thiệu dự án mạng doanh nghiệp của môn học. Gọi đúng tên: báo cáo cuối kỳ môn Mạng máy tính nâng cao (Advanced Computer Networks final report). Không gọi là đồ án tốt nghiệp.',
     lines: [
       'In my Advanced Computer Networks course, I completed a final report about an enterprise network design.',
-      'Situation: I needed to design one network for many departments, and each department had a different number of users.',
-      'Task: I had to plan VLANs and IP addressing, then explain how traffic moves between departments.',
-      'Action: I calculated subnets with VLSM, starting from the largest group to the smallest group. I also explained OSPF for routing, NAT for Internet access, and ACLs for basic security.',
-      'Result: I finished a complete design with an IP plan and clear reasons for each decision.',
+      'Situation: I needed to design a wired and wireless network for a company with a head office and a branch. Each department had a different number of users.',
+      'Task: I had to plan VLANs and IP addressing for IPv4 and IPv6, then connect the sites and secure the wireless network.',
+      'Action: I calculated subnets with VLSM, from the largest group to the smallest. I used EtherChannel and Rapid PVST+ on the switches, and EIGRP with OSPF redistribution for routing.',
+      'I also configured PPP and GRE tunnels, IPsec VPN between the sites, and NAT, DHCP, ACLs, and SSH for daily services and security.',
+      'For wireless, I used a WLC with four SSIDs and WPA2-Enterprise with 802.1X and RADIUS. I also made a heatmap for a 500-square-metre office.',
+      'Result: I finished a complete design in Packet Tracer, with an IP plan and clear reasons for each decision.',
       'This report helped me connect the theory from class with a real enterprise network design.',
     ],
     vocab: [
@@ -108,14 +110,14 @@ export const ENGLISH_SCRIPTS: EnglishScript[] = [
     title: 'Why have you not taken CCNA yet?',
     when: 'Câu hỏi gần như chắc chắn vì hồ sơ có NetAcad badges nhưng chưa có chứng chỉ thi. Trả lời thẳng, nêu kế hoạch cụ thể, không xin lỗi dài dòng.',
     lines: [
-      'I finished the NetAcad CCNA modules and earned the CCNA badges there.',
+      'I finished the NetAcad CCNA courses and received the NetAcad course-completion badges. These badges show course completion; they are not the CCNA exam certificate.',
       'I have not taken the CCNA 200-301 exam yet because I focused on finishing my degree first.',
       'Now I have a clear plan. I am reviewing the core topics every day, and I will take the exam in early January 2027.',
       'For this interview, I prepared the most important topics: subnetting, VLANs, OSPF, NAT, DHCP and DNS, ACLs, and troubleshooting.',
       'So the exam is coming soon, but my knowledge is already ready for a fresher role.',
     ],
     vocab: [
-      { word: 'earned the badges', meaning: 'đạt các badges trên NetAcad' },
+      { word: 'course-completion badges', meaning: 'huy hiệu hoàn thành khóa NetAcad, chưa phải chứng chỉ thi CCNA' },
       { word: 'finish my degree first', meaning: 'hoàn thành bằng cấp trước' },
       { word: 'clear plan', meaning: 'kế hoạch rõ ràng' },
       { word: 'core topics', meaning: 'các chủ đề cốt lõi' },
