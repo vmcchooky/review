@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BitStrip } from '../components/BitStrip'
 import { StepFacts } from '../components/StepFacts'
 import { SubnetBar } from '../components/SubnetBar'
@@ -50,6 +50,13 @@ function ResultRow({
       <span className="serif text-2xl leading-none sm:text-right">{value}</span>
     </div>
   )
+}
+
+function secondsLeftLabel(seconds: number): string {
+  if (seconds <= 0) return 'Hết 60 giây — tự đánh giá độ trôi miệng của mình'
+  const mm = Math.floor(seconds / 60)
+  const ss = String(seconds % 60).padStart(2, '0')
+  return `${mm}:${ss} còn lại`
 }
 
 function fieldClass(ok: boolean | null): string {
@@ -119,6 +126,22 @@ export function SubnetLab({ onProgress }: SubnetLabProps) {
   const [answers, setAnswers] = useState<PracticeAnswers>(EMPTY_ANSWERS)
   const [grade, setGrade] = useState<PracticeGrade | null>(null)
   const [showSolution, setShowSolution] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null)
+  const [timerRunning, setTimerRunning] = useState(false)
+
+  useEffect(() => {
+    if (!timerRunning) return
+    const id = window.setInterval(() => {
+      setSecondsLeft((current) => {
+        if (current === null || current <= 1) {
+          setTimerRunning(false)
+          return 0
+        }
+        return current - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [timerRunning])
 
   const practiceResult = useMemo(() => {
     if (!practiceCidr) return null
@@ -145,10 +168,13 @@ export function SubnetLab({ onProgress }: SubnetLabProps) {
     setAnswers(EMPTY_ANSWERS)
     setGrade(null)
     setShowSolution(false)
+    setSecondsLeft(60)
+    setTimerRunning(true)
   }
 
   function submitPractice() {
     if (!practiceTarget) return
+    setTimerRunning(false)
     const nextGrade = gradePractice(practiceTarget, answers)
     setGrade(nextGrade)
     if (!nextGrade.allCorrect) setShowSolution(true)
@@ -247,6 +273,42 @@ export function SubnetLab({ onProgress }: SubnetLabProps) {
             <button type="button" onClick={startPractice} className="btn-primary">
               Random
             </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <span
+              aria-live="polite"
+              className={`serif px-3 py-2 text-xl tabular-nums ${
+                secondsLeft !== null && secondsLeft <= 10 ? 'bg-network' : 'bg-card'
+              }`}
+            >
+              {secondsLeft === null
+                ? 'Timer: bấm Random để bắt đầu 60 giây'
+                : secondsLeftLabel(secondsLeft)}
+            </span>
+            {timerRunning ? (
+              <button
+                type="button"
+                className="btn-quiet"
+                onClick={() => setTimerRunning(false)}
+              >
+                Dừng timer
+              </button>
+            ) : practiceCidr ? (
+              <button
+                type="button"
+                className="btn-quiet"
+                onClick={() => {
+                  setSecondsLeft(60)
+                  setTimerRunning(true)
+                }}
+              >
+                Chạy lại 60 giây
+              </button>
+            ) : null}
+            <span className="text-sm text-mute">
+              Mục tiêu phỏng vấn: nói to các bước và điền đủ 5 ô trong 60 giây.
+            </span>
           </div>
 
           <form
